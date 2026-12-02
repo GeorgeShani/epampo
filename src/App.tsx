@@ -37,6 +37,17 @@ function Toast() {
   return t ? <div className="toast">{t}</div> : null
 }
 
+function Hint() {
+  const hint = useGame((s) => s.hint)
+  const talk = useGame((s) => s.talk)
+  return (
+    <>
+      {talk && <div className="talk">{talk}</div>}
+      <div className={hint ? 'hint act' : 'hint'}>{hint || 'WASD to walk · mouse (click) to look · Q/E to turn · Shift to run · F to interact'}</div>
+    </>
+  )
+}
+
 function Hud() {
   const doorIdx = useGame((s) => s.doorIdx)
   const phase = useGame((s) => s.phase)
@@ -48,9 +59,7 @@ function Hud() {
         <img className="hud-mascot" src="/mascot-logo.webp" alt="" />
         <div className="door-count">Door <b>{Math.min(doorIdx + 1, 10)}</b> / 10</div>
       </div>
-      {phase === 'exploring' && (
-        <div className="hint">WASD to walk · mouse (click) to look · Q/E to turn · Shift to run</div>
-      )}
+      {phase === 'exploring' && <Hint />}
     </>
   )
 }
@@ -129,11 +138,13 @@ function End() {
     )
   if (phase === 'victory')
     return (
-      <div className="overlay win fade">
+      <div className="winpanel fade">
         <div className="sprite trophy" role="img" aria-label="Celebrating mascot" />
-        <h1>Welcome to the EPAM team! 🎉</h1>
-        <p>All 10 doors unlocked. You made it through the office.</p>
-        <button className="primary big" onClick={begin}>Play again</button>
+        <div>
+          <h1>Congratulations! 🎉</h1>
+          <p>You made it through all 10 doors. You are now an <b>EPAM employee</b>. Welcome to the team!</p>
+          <button className="primary big" onClick={begin}>Play again</button>
+        </div>
       </div>
     )
   return null

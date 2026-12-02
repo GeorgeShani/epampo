@@ -108,6 +108,8 @@ add('tv', 36, 24.3, 0, 0)
 add('table', 56, 12.5, 3.6, 1.0)
 add('bar', 68, 5.6, 3.3, 0.5)
 add('plant', 82, 18, 0.35, 0.35)
+add('coffee', 64, 4.55, 0, 0)
+add('finishdesk', 10, 21.3, 1.05, 0.5)
 // Meeting room: big table, purple armchairs, pod
 add('table', 94, 36, 4, 1.0)
 add('armchair', 108, 31.5, 0.6, 0.6); add('armchair', 108, 34.2, 0.6, 0.6)

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { QUESTIONS, SPARES, type QuizQuestion } from './questions.ts'
 import { DOOR_ORDER } from './layout.ts'
-import { BOUNCER_LINE, OK_LINES, WRONG_LINES, formatForSpeech } from './voiceLines.ts'
+import { BOUNCER_LINE, VICTORY_LINE, OK_LINES, WRONG_LINES, formatForSpeech } from './voiceLines.ts'
 import { buzz, ding, doorOpen, speak, stopVoice, flicker } from './audio.ts'
 
 export type Phase = 'title' | 'exploring' | 'question' | 'feedback' | 'ejecting' | 'gameover' | 'victory'
@@ -29,6 +29,12 @@ interface Game {
   setBroken: (k: string) => void
   trapsHit: string[]
   toast: string
+  tv: number
+  hint: string
+  talk: string
+  boostUntil: number
+  setHint: (h: string) => void
+  interact: (id: string) => void
   trap: (key: string) => void
 }
 
@@ -46,7 +52,24 @@ const fresh = {
   score: 0,
   trapsHit: [] as string[],
   toast: '',
+  tv: 1,
+  hint: '',
+  talk: '',
+  boostUntil: 0,
 }
+
+const TALK = [
+  '“It works on my machine!”',
+  '“Did you try turning it off and on again?”',
+  '“Shh… I’m in a standup. Door 3 is tricky, by the way.”',
+  '“Coffee is in the kitchen. You look like you need it.”',
+  '“Careful, the floor plates in the dead ends are not decorative.”',
+  '“Docker? Never heard of it. Just kidding, it’s everywhere.”',
+  '“Git blame says it was you.”',
+  '“Whatever you do, don’t let the EPAM guy catch you.”',
+  '“Is it SQL or sequel? Asking for a friend.”',
+  '“Nice hands, by the way. Very cartoonish.”',
+]
 
 const say = (q: QuizQuestion) => void speak(q.id, formatForSpeech(`${q.question} A, ${q.options[0]}. B, ${q.options[1]}. C, ${q.options[2]}. D, ${q.options[3]}.`))
 
@@ -125,8 +148,23 @@ export const useGame = create<Game>((set, get) => ({
       set({ lives: 0, trapsHit: [...s.trapsHit, key], toast: 'TRAP! No lives left…', phase: 'ejecting', subtitle: BOUNCER_LINE })
     }
   },
+  setHint: (hint) => { if (get().hint !== hint) set({ hint }) },
+  interact: (id) => {
+    const s = get()
+    if (s.phase !== 'exploring') return
+    if (id === 'tv') { set({ tv: (s.tv + 1) % 4 }); ding(); return }
+    if (id === 'coffee') {
+      set({ boostUntil: performance.now() + 9000, toast: '☕ Fresh coffee! Speed boost for 9 seconds.' })
+      ding()
+      setTimeout(() => set({ toast: '' }), 2600)
+      return
+    }
+    const line = TALK[Math.floor(Math.random() * TALK.length)]
+    set({ talk: line })
+    setTimeout(() => { if (get().talk === line) set({ talk: '' }) }, 3800)
+  },
   setSubtitle: (subtitle) => set({ subtitle }),
   setBroken: (k) => set({ brokenWindow: k }),
   finishEject: () => set({ phase: 'gameover' }),
-  win: () => { set({ phase: 'victory' }); document.exitPointerLock?.(); ding() },
+  win: () => { stopVoice(); set({ phase: 'victory' }); document.exitPointerLock?.(); ding(); void speak('victory', VICTORY_LINE) },
 }))

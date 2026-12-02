@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { CELL, COLS, DOOR_ORDER, ROWS, WALL_H, cellCenter, doorCells, floorCells, isWindow, props, tile, wallCells, zoneOf, type Prop } from '../game/layout.ts'
 import { useGame } from '../game/store.ts'
 import { assets, numberTexture, logoTexture } from './assets.ts'
+import { Decor } from './Decor.tsx'
+import { WALKERS, npcPos } from '../game/interact.ts'
 
 const A = () => assets()
 const NB: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]]
@@ -221,20 +223,246 @@ const SHIRTS = ['#2d5bd6', '#e8d84a', '#d6456b', '#2f8f4e', '#8a5bd6', '#f08a2c'
 const SKINS = ['#f1c9a5', '#d9a77c', '#a8704a', '#7a4b2e']
 
 function Person({ x, z, i }: { x: number; z: number; i: number }) {
-  const head = useRef<THREE.Mesh>(null)
-  const arm = useRef<THREE.Mesh>(null)
-  useFrame(({ clock }) => {
+  const head = useRef<THREE.Group>(null)
+  const armL = useRef<THREE.Mesh>(null)
+  const armR = useRef<THREE.Mesh>(null)
+  useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime
-    if (head.current) head.current.position.y = 1.32 + Math.sin(t * 2 + i) * 0.015
-    if (arm.current) arm.current.rotation.x = Math.sin(t * 9 + i * 2) * 0.08
+    if (armL.current) armL.current.rotation.x = Math.sin(t * 9 + i * 2) * 0.1
+    if (armR.current) armR.current.rotation.x = Math.sin(t * 8 + i * 3) * 0.1
+    if (head.current) {
+      const near = Math.hypot(camera.position.x - x, camera.position.z - z) < 6
+      const target = near ? Math.atan2(camera.position.x - x, camera.position.z - z) - Math.PI : 0
+      const wrapped = Math.atan2(Math.sin(target), Math.cos(target))
+      head.current.rotation.y += (Math.max(-1, Math.min(1, wrapped)) - head.current.rotation.y) * 0.1
+      head.current.position.y = 1.32 + Math.sin(t * 2 + i) * 0.012
+    }
   })
+  const shirt = SHIRTS[i % SHIRTS.length]
   return (
     <group position={[x, 0, z]} rotation={[0, Math.PI, 0]}>
-      <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.4, 0.08, 0.4]} /><meshStandardMaterial color="#202126" /></mesh>
-      <mesh position={[0, 0.88, 0]}><boxGeometry args={[0.42, 0.55, 0.26]} /><meshStandardMaterial color={SHIRTS[i % SHIRTS.length]} /></mesh>
-      <mesh ref={head} position={[0, 1.32, 0]}><sphereGeometry args={[0.16, 16, 12]} /><meshStandardMaterial color={SKINS[i % SKINS.length]} /></mesh>
-      <mesh position={[0, 0.5, 0.24]}><boxGeometry args={[0.36, 0.14, 0.4]} /><meshStandardMaterial color="#33384a" /></mesh>
-      <mesh ref={arm} position={[0.22, 0.9, 0.2]}><boxGeometry args={[0.1, 0.1, 0.45]} /><meshStandardMaterial color={SHIRTS[i % SHIRTS.length]} /></mesh>
+      <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.42, 0.08, 0.42]} /><meshStandardMaterial color="#202126" /></mesh>
+      <mesh position={[0, 0.26, 0]}><boxGeometry args={[0.06, 0.5, 0.06]} /><meshStandardMaterial color="#222" /></mesh>
+      <mesh position={[0, 0.88, 0]}><boxGeometry args={[0.44, 0.56, 0.26]} /><meshStandardMaterial color={shirt} /></mesh>
+      <mesh position={[-0.11, 0.54, 0.26]}><boxGeometry args={[0.16, 0.14, 0.42]} /><meshStandardMaterial color="#33384a" /></mesh>
+      <mesh position={[0.11, 0.54, 0.26]}><boxGeometry args={[0.16, 0.14, 0.42]} /><meshStandardMaterial color="#33384a" /></mesh>
+      <mesh position={[-0.11, 0.27, 0.46]}><boxGeometry args={[0.15, 0.5, 0.15]} /><meshStandardMaterial color="#33384a" /></mesh>
+      <mesh position={[0.11, 0.27, 0.46]}><boxGeometry args={[0.15, 0.5, 0.15]} /><meshStandardMaterial color="#33384a" /></mesh>
+      <mesh ref={armL} position={[-0.27, 0.92, 0.22]}><boxGeometry args={[0.1, 0.1, 0.46]} /><meshStandardMaterial color={shirt} /></mesh>
+      <mesh ref={armR} position={[0.27, 0.92, 0.22]}><boxGeometry args={[0.1, 0.1, 0.46]} /><meshStandardMaterial color={shirt} /></mesh>
+      <group ref={head} position={[0, 1.32, 0]}>
+        <mesh><sphereGeometry args={[0.17, 16, 12]} /><meshStandardMaterial color={SKINS[i % SKINS.length]} /></mesh>
+        <mesh position={[0, 0.04, -0.02]} scale={[1.05, 1, 1.05]}><sphereGeometry args={[0.175, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshStandardMaterial color={['#2a1b12', '#c8a03a', '#101010', '#7a3b1e'][i % 4]} /></mesh>
+      </group>
+    </group>
+  )
+}
+
+function Walker({ w, i }: { w: (typeof WALKERS)[number]; i: number }) {
+  const g = useRef<THREE.Group>(null)
+  const lL = useRef<THREE.Group>(null)
+  const lR = useRef<THREE.Group>(null)
+  const aL = useRef<THREE.Group>(null)
+  const aR = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    const span = w.x1 - w.x0
+    const d = (clock.elapsedTime * w.speed + i * 7) % (span * 2)
+    const fwd = d < span
+    const x = fwd ? w.x0 + d : w.x1 - (d - span)
+    if (!g.current) return
+    const ph = clock.elapsedTime * w.speed * 6.5 + i
+    g.current.position.set(x, Math.abs(Math.sin(ph)) * 0.03, w.z)
+    g.current.rotation.y = fwd ? Math.PI / 2 : -Math.PI / 2
+    const sw = Math.sin(ph) * 0.65
+    if (lL.current) lL.current.rotation.x = sw
+    if (lR.current) lR.current.rotation.x = -sw
+    if (aL.current) aL.current.rotation.x = -sw * 0.8
+    if (aR.current) aR.current.rotation.x = sw * 0.8
+    npcPos[i].x = x
+    npcPos[i].z = w.z
+  })
+  const skin = SKINS[i % SKINS.length]
+  return (
+    <group ref={g}>
+      <group ref={lL} position={[-0.11, 0.88, 0]}><mesh position={[0, -0.44, 0]}><boxGeometry args={[0.16, 0.88, 0.18]} /><meshStandardMaterial color="#2c3140" /></mesh></group>
+      <group ref={lR} position={[0.11, 0.88, 0]}><mesh position={[0, -0.44, 0]}><boxGeometry args={[0.16, 0.88, 0.18]} /><meshStandardMaterial color="#2c3140" /></mesh></group>
+      <mesh position={[0, 1.2, 0]}><boxGeometry args={[0.46, 0.64, 0.26]} /><meshStandardMaterial color={w.shirt} /></mesh>
+      <group ref={aL} position={[-0.3, 1.45, 0]}><mesh position={[0, -0.3, 0]}><boxGeometry args={[0.1, 0.6, 0.12]} /><meshStandardMaterial color={w.shirt} /></mesh></group>
+      <group ref={aR} position={[0.3, 1.45, 0]}><mesh position={[0, -0.3, 0]}><boxGeometry args={[0.1, 0.6, 0.12]} /><meshStandardMaterial color={w.shirt} /></mesh></group>
+      <mesh position={[0, 1.7, 0]}><sphereGeometry args={[0.17, 16, 12]} /><meshStandardMaterial color={skin} /></mesh>
+      <mesh position={[0, 1.74, -0.015]} scale={[1.05, 1, 1.05]}><sphereGeometry args={[0.175, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5]} /><meshStandardMaterial color={w.hair} /></mesh>
+      <mesh position={[0, 1.2, 0.14]}><boxGeometry args={[0.1, 0.14, 0.01]} /><meshStandardMaterial color="#f4f4f4" /></mesh>
+    </group>
+  )
+}
+
+function Tv({ x, z }: { x: number; z: number }) {
+  const canvas = useMemo(() => { const c = document.createElement('canvas'); c.width = 512; c.height = 288; return c }, [])
+  const tex = useMemo(() => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t }, [canvas])
+  const img = useMemo(() => { const im = new Image(); im.src = '/mascot-logo.webp'; return im }, [])
+  const last = useRef(-1)
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    if (t - last.current < 0.07) return
+    last.current = t
+    const g = canvas.getContext('2d')!
+    const ch = useGame.getState().tv
+    g.fillStyle = '#05060a'
+    g.fillRect(0, 0, 512, 288)
+    if (ch === 0) {
+      g.fillStyle = '#c0222e'
+      g.beginPath(); g.arc(24, 264, 5, 0, 7); g.fill()
+    } else if (ch === 1) {
+      const gr = g.createLinearGradient(0, 0, 512, 288)
+      gr.addColorStop(0, '#12307a'); gr.addColorStop(1, '#6a2fb0')
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 288)
+      const px = (Math.sin(t * 0.8) * 0.5 + 0.5) * (512 - 150)
+      const py = (Math.sin(t * 1.1) * 0.5 + 0.5) * (288 - 150)
+      if (img.complete) g.drawImage(img, px, py, 150, 150)
+      g.fillStyle = '#fff'; g.font = 'bold 22px Arial'; g.fillText('EPAM INSIDE', 16, 34)
+    } else if (ch === 2) {
+      g.fillStyle = '#14123a'; g.fillRect(0, 0, 512, 288)
+      const active = Math.floor(t * 1.6) % 4
+      g.lineWidth = 12; g.lineCap = 'round'; g.lineJoin = 'round'
+      const cols = ['#6fb7ff', '#ff7ad9', '#6ff2a6', '#ff6b6b']
+      for (let k = 0; k < 4; k++) {
+        const cx = 70 + k * 124, cy = 144
+        g.strokeStyle = cols[k]; g.globalAlpha = k === active ? 1 : 0.3
+        g.beginPath()
+        if (k === 0) { g.moveTo(cx - 34, cy - 34); g.lineTo(cx + 34, cy + 34); g.moveTo(cx + 34, cy - 34); g.lineTo(cx - 34, cy + 34) }
+        else if (k === 1) g.rect(cx - 34, cy - 34, 68, 68)
+        else if (k === 2) { g.moveTo(cx, cy - 40); g.lineTo(cx + 40, cy + 32); g.lineTo(cx - 40, cy + 32); g.closePath() }
+        else g.arc(cx, cy, 36, 0, Math.PI * 2)
+        g.stroke()
+      }
+      g.globalAlpha = 1
+    } else {
+      g.fillStyle = '#021208'; g.fillRect(0, 0, 512, 288)
+      g.font = '18px monospace'
+      const chars = '<>/{}01'
+      for (let c = 0; c < 32; c++) for (let r = 0; r < 16; r++) {
+        const y = (r * 18 + t * (40 + (c % 5) * 14)) % 288
+        g.fillStyle = `rgba(60,255,120,${0.15 + ((r + c) % 5) * 0.15})`
+        g.fillText(chars[(c * 3 + r + Math.floor(t * 3)) % 7], c * 16, y)
+      }
+      g.fillStyle = '#e8fff0'; g.font = 'bold 54px Arial'; g.textAlign = 'center'; g.fillText('<epam>', 256, 160); g.textAlign = 'left'
+    }
+    tex.needsUpdate = true
+  })
+  const a = A()
+  return (
+    <group>
+      <mesh position={[x, 1.95, z + 0.05]} scale={[2.7, 1.55, 0.07]} material={a.black} geometry={a.boxGeo} />
+      <mesh position={[x, 1.95, z + 0.09]}><planeGeometry args={[2.56, 1.42]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
+      <pointLight position={[x, 1.8, z + 1.4]} intensity={6} distance={7} color="#7a8cff" />
+      <mesh position={[x, 0.95, z + 0.22]} scale={[2.6, 0.06, 0.38]} material={a.violetWall} geometry={a.boxGeo} />
+      <mesh position={[x + 0.4, 1.03, z + 0.24]} scale={[0.55, 0.09, 0.28]} material={a.white} geometry={a.boxGeo} />
+      <mesh position={[x - 0.45, 1.0, z + 0.26]} scale={[0.16, 0.04, 0.1]} material={a.black} geometry={a.boxGeo} />
+      <mesh position={[x - 0.7, 1.0, z + 0.26]} scale={[0.16, 0.04, 0.1]} material={a.black} geometry={a.boxGeo} />
+    </group>
+  )
+}
+
+function FinishDesk({ x, z }: { x: number; z: number }) {
+  const a = A()
+  const canvas = useMemo(() => { const c = document.createElement('canvas'); c.width = 512; c.height = 320; return c }, [])
+  const tex = useMemo(() => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t }, [canvas])
+  const keys = useMemo(() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96
+    const g = c.getContext('2d')!
+    g.fillStyle = '#1b1d24'; g.fillRect(0, 0, 256, 96)
+    g.fillStyle = '#e9ebf0'
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 14; k++) g.fillRect(8 + k * 17.2, 8 + r * 20.5, 14.5, 17)
+    g.fillRect(60, 90 - 22, 130, 15)
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+  }, [])
+  const plate = useMemo(() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64
+    const g = c.getContext('2d')!
+    g.fillStyle = '#39c2d7'; g.fillRect(0, 0, 256, 64)
+    g.fillStyle = '#06222a'; g.font = 'bold 24px Arial'; g.textAlign = 'center'; g.fillText('NEW EPAM EMPLOYEE', 128, 40)
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+  }, [])
+  const img = useMemo(() => { const im = new Image(); im.src = '/mascot-logo.webp'; return im }, [])
+  const last = useRef(-1)
+  const confetti = useRef<THREE.Points>(null)
+  const conf = useMemo(() => {
+    const n = 90
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3)
+    const palette = ['#39c2d7', '#e8d84a', '#d6456b', '#2f8f4e', '#8a5bd6', '#f08a2c'].map((c) => new THREE.Color(c))
+    for (let i = 0; i < n; i++) {
+      pos.set([6 + Math.random() * 8, Math.random() * 3.4, 20.5 + Math.random() * 7], i * 3)
+      const c = palette[i % palette.length]
+      col.set([c.r, c.g, c.b], i * 3)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    return geo
+  }, [])
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime
+    const won = useGame.getState().phase === 'victory'
+    if (confetti.current) {
+      confetti.current.visible = won
+      if (won) {
+        const p = conf.getAttribute('position') as THREE.BufferAttribute
+        for (let i = 0; i < p.count; i++) {
+          let y = p.getY(i) - dt * (0.7 + (i % 5) * 0.15)
+          if (y < 0) y = 3.4
+          p.setY(i, y)
+          p.setX(i, p.getX(i) + Math.sin(t * 2 + i) * dt * 0.3)
+        }
+        p.needsUpdate = true
+      }
+    }
+    if (t - last.current < 0.1) return
+    last.current = t
+    const g = canvas.getContext('2d')!
+    const gr = g.createLinearGradient(0, 0, 512, 320)
+    gr.addColorStop(0, '#0f2a6e'); gr.addColorStop(1, '#5a2aa8')
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 320)
+    if (img.complete) g.drawImage(img, 20, 70, 180, 180)
+    g.fillStyle = '#fff'; g.textAlign = 'left'
+    g.font = 'bold 34px Arial'; g.fillText(won ? 'Welcome aboard!' : 'Login: new.hire', 220, 120)
+    g.font = '22px Arial'
+    g.fillText(won ? 'You are now an EPAM' : 'Waiting for you…', 220, 160)
+    g.fillText(won ? 'employee. Congrats!' : '', 220, 190)
+    g.fillStyle = '#39c2d7'; g.font = 'bold 26px monospace'
+    g.fillText('<epam>' + (Math.floor(t * 2) % 2 ? '_' : ''), 220, 250)
+    tex.needsUpdate = true
+  })
+  return (
+    <group>
+      <Box p={[x, 0.75, z]} s={[2.1, 0.06, 1.0]} m={a.wallWood} />
+      <Box p={[x - 0.95, 0.37, z]} s={[0.06, 0.74, 0.9]} m={a.black} />
+      <Box p={[x + 0.95, 0.37, z]} s={[0.06, 0.74, 0.9]} m={a.black} />
+      <Box p={[x, 0.45, z + 0.46]} s={[2.1, 0.7, 0.04]} m={a.white} />
+      <mesh position={[x, 0.45, z + 0.49]}><planeGeometry args={[0.9, 0.22]} /><meshBasicMaterial map={plate} toneMapped={false} /></mesh>
+      <Box p={[x, 1.2, z - 0.22]} s={[1.3, 0.78, 0.05]} m={a.black} />
+      <mesh position={[x, 1.2, z - 0.19]}><planeGeometry args={[1.22, 0.7]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
+      <Box p={[x, 0.9, z - 0.22]} s={[0.1, 0.28, 0.08]} m={a.black} />
+      <Box p={[x, 0.79, z - 0.2]} s={[0.4, 0.02, 0.28]} m={a.black} />
+      <mesh position={[x, 0.795, z + 0.18]}><boxGeometry args={[0.62, 0.025, 0.22]} /><meshStandardMaterial map={keys} /></mesh>
+      <Box p={[x + 0.5, 0.795, z + 0.18]} s={[0.08, 0.03, 0.12]} m={a.white} />
+      <mesh position={[x - 0.7, 0.84, z + 0.1]} material={a.cyan}><cylinderGeometry args={[0.05, 0.045, 0.1, 12]} /></mesh>
+      <Chair x={x + 0.1} z={z + 1.35} ry={Math.PI} m={a.blue} />
+      <pointLight position={[x, 2.2, z + 1.5]} intensity={12} distance={8} color="#bfe8ff" />
+      <points ref={confetti} geometry={conf} visible={false} frustumCulled={false}>
+        <pointsMaterial size={0.1} vertexColors sizeAttenuation toneMapped={false} />
+      </points>
+    </group>
+  )
+}
+
+function Coffee({ x, z }: { x: number; z: number }) {
+  const a = A()
+  return (
+    <group position={[x, 1.1, z]}>
+      <mesh position={[0, 0.32, 0]} scale={[0.55, 0.64, 0.42]} material={a.black} geometry={a.boxGeo} />
+      <mesh position={[0, 0.5, 0.22]} scale={[0.4, 0.14, 0.02]} material={a.cyan} geometry={a.boxGeo} />
+      <mesh position={[0, 0.05, 0.28]} scale={[0.16, 0.12, 0.16]} material={a.white} geometry={a.boxGeo} />
+      <mesh position={[0.45, 0.06, 0.05]} material={a.white}><cylinderGeometry args={[0.06, 0.05, 0.12, 12]} /></mesh>
     </group>
   )
 }
@@ -289,13 +517,11 @@ function Furniture({ p }: { p: Prop }) {
     case 'bean':
       return <mesh position={[x, 0.38, z]} scale={[1, 0.62, 1]} material={a.beanBag}><sphereGeometry args={[0.8, 20, 14]} /></mesh>
     case 'tv':
-      return (
-        <group>
-          <Box p={[x, 1.7, z]} s={[3.2, 1.7, 0.08]} m={a.black} />
-          <Box p={[x, 0.9, z]} s={[3.6, 0.1, 0.5]} m={a.violetWall} />
-          <Box p={[x - 0.7, 1.0, z]} s={[0.35, 0.08, 0.2]} m={a.white} />
-        </group>
-      )
+      return <Tv x={x} z={24} />
+    case 'finishdesk':
+      return <FinishDesk x={x} z={z} />
+    case 'coffee':
+      return <Coffee x={x} z={z} />
     case 'table':
       return (
         <group>
@@ -470,6 +696,8 @@ export function Office() {
       <Walls />
       <Ceiling />
       <Props />
+      <Decor />
+      {WALKERS.map((w, i) => <Walker key={i} w={w} i={i} />)}
       {DOOR_ORDER.map((id) => <Door key={id} id={id} />)}
       <Shards />
     </>

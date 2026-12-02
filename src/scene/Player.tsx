@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { DOOR_ORDER, cellCenter, doorCells, endCell, resolveCollision, tile, worldToCell } from '../game/layout.ts'
 import { player } from '../game/player.ts'
 import { footstep } from '../game/audio.ts'
+import { interactables, npcPos, WALKER_INTERACT_R } from '../game/interact.ts'
 import { useGame } from '../game/store.ts'
 
 export const joystick = { x: 0, y: 0 }
@@ -12,6 +13,7 @@ export function Player() {
   const keys = useRef<Record<string, boolean>>({})
   const bob = useRef(0)
   const lastStep = useRef(0)
+  const target = useRef<string | null>(null)
 
   useEffect(() => {
     camera.rotation.order = 'YXZ'
@@ -27,6 +29,7 @@ export function Player() {
     }
     const lockOnKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' && useGame.getState().phase === 'exploring') gl.domElement.requestPointerLock?.()
+      if (e.code === 'KeyF' && target.current) useGame.getState().interact(target.current)
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -54,7 +57,8 @@ export function Player() {
       const len = Math.hypot(fwd, strafe)
       if (len <= 0.01) player.speed = 0
       if (len > 0.01) {
-        const speed = (k.ShiftLeft ? 6.2 : 4.2) * Math.min(1, len)
+        const boost = performance.now() < s.boostUntil ? 1.4 : 1
+        const speed = (k.ShiftLeft ? 6.2 : 4.2) * Math.min(1, len) * boost
         const nx = fwd / len, ns = strafe / len
         const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw)
         const dx = (-sin * nx + cos * ns) * speed * dt
@@ -69,6 +73,18 @@ export function Player() {
       }
       const [pc, pr] = worldToCell(player.x, player.z)
       if (tile(pc, pr) === 'T') s.trap(`${pc},${pr}`)
+      // nearest interactable in front of the player
+      const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw)
+      let best: string | null = null, bestLabel = '', bd = Infinity
+      const consider = (id: string, x: number, z: number, r: number, label: string) => {
+        const dx = x - player.x, dz = z - player.z
+        const d = Math.hypot(dx, dz)
+        if (d < r && d < bd && (dx * fx + dz * fz) / (d || 1) > 0.35) { best = id; bd = d; bestLabel = label }
+      }
+      for (const it of interactables) consider(it.id, it.x, it.z, it.r, it.label)
+      npcPos.forEach((n, i) => consider(`n${i}`, n.x, n.z, WALKER_INTERACT_R, 'talk to your colleague'))
+      target.current = best
+      s.setHint(best ? `[F] ${bestLabel}` : '')
       // door / finish triggers
       if (s.doorIdx < DOOR_ORDER.length) {
         const [c, r] = doorCells[DOOR_ORDER[s.doorIdx]]
@@ -78,6 +94,15 @@ export function Player() {
         const [ex, ez] = cellCenter(endCell[0], endCell[1])
         if (Math.hypot(player.x - ex, player.z - ez) < 2.2) s.win()
       }
+    }
+    if (s.phase === 'victory') {
+      const k2 = Math.min(1, dt * 2.2)
+      player.x += (10 - player.x) * k2
+      player.z += (24.1 - player.z) * k2
+      let dy = 0 - player.yaw
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy))
+      player.yaw += dy * k2
+      player.pitch += (-0.12 - player.pitch) * k2
     }
     player.bob = bob.current
     if (s.phase !== 'exploring') player.speed = 0

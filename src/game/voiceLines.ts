@@ -25,6 +25,7 @@ export interface VoiceLine {
   text: string
 }
 
+export const VICTORY_LINE = 'Congratulations! You made it through every door. You are now an EPAM employee. Welcome to the team!'
 export const BOUNCER_LINE = "You're E PAM POMPED out of here"
 
 export const WRONG_LINES: VoiceLine[] = [
@@ -46,4 +47,5 @@ export const LINES: VoiceLine[] = [
   ...WRONG_LINES,
   ...OK_LINES,
   { id: 'bouncer', text: BOUNCER_LINE },
+  { id: 'victory', text: 'Congratulations! You made it through every door. You are now an E PAM employee. Welcome to the team!' },
 ]
