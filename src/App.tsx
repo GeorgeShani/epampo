@@ -1,122 +1,169 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect } from 'react'
+import { Experience } from './scene/Experience.tsx'
+import { useGame } from './game/store.ts'
+import { unlockAudio, stopVoice } from './game/audio.ts'
+import { LINES } from './game/voiceLines.ts'
+import { player } from './game/player.ts'
+import { cellCenter, startCell } from './game/layout.ts'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+if (import.meta.env.DEV) Object.assign(window, { __game: useGame, __player: player })
 
+function begin() {
+  const [x, z] = cellCenter(startCell[0], startCell[1])
+  player.x = x + 1
+  player.z = z
+  player.yaw = -Math.PI / 2
+  player.pitch = 0
+  stopVoice()
+  void unlockAudio(LINES.map((l) => l.id))
+  useGame.getState().start()
+  document.querySelector('canvas')?.requestPointerLock?.()
+}
+
+function Hearts() {
+  const lives = useGame((s) => s.lives)
+  return (
+    <div className="hearts" aria-label={`${lives} lives left`}>
+      {[0, 1].map((i) => (
+        <span key={i} className={i < lives ? 'heart on' : 'heart off'}>♥</span>
+      ))}
+    </div>
+  )
+}
+
+function Toast() {
+  const t = useGame((s) => s.toast)
+  return t ? <div className="toast">{t}</div> : null
+}
+
+function Hud() {
+  const doorIdx = useGame((s) => s.doorIdx)
+  const phase = useGame((s) => s.phase)
+  if (phase === 'title' || phase === 'gameover' || phase === 'victory') return null
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      <div className="hud">
+        <Hearts />
+        <div className="door-count">Door <b>{Math.min(doorIdx + 1, 10)}</b> / 10</div>
+      </div>
+      {phase === 'exploring' && (
+        <div className="hint">WASD to walk · mouse (click) to look · Q/E to turn · Shift to run</div>
+      )}
     </>
   )
 }
 
-export default App
+function Question() {
+  const { phase, question, picked, correct, lives } = useGame()
+  const answer = useGame((s) => s.answer)
+  const next = useGame((s) => s.next)
+  const repeat = useGame((s) => s.repeat)
+  if (!question || (phase !== 'question' && phase !== 'feedback')) return null
+  return (
+    <div className="qpanel" role="dialog" aria-label="Question">
+      <div className="qtext">{question.question}</div>
+      <div className="options">
+        {question.options.map((o, i) => {
+          let cls = 'opt'
+          if (phase === 'feedback') {
+            if (i === question.correct) cls += ' right'
+            else if (i === picked) cls += ' wrong'
+          }
+          return (
+            <button key={i} className={cls} disabled={phase === 'feedback'} onClick={() => answer(i)}>
+              <span className="key">{i + 1}</span>
+              {o}
+            </button>
+          )
+        })}
+      </div>
+      {phase === 'question' && <button className="link" onClick={repeat}>🔊 Repeat (R)</button>}
+      {phase === 'feedback' && (
+        <div className={`feedback ${correct ? 'good' : 'bad'}`}>
+          <div>
+            <b>{correct ? 'Correct!' : lives > 0 ? `Wrong! ${lives} ${lives === 1 ? 'life' : 'lives'} left.` : 'Wrong! No lives left…'}</b> {question.explanation}
+          </div>
+          {(correct || lives > 0) && (
+            <button className="primary" onClick={next}>{correct ? 'Open the door ⏎' : 'Try another question ⏎'}</button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Subtitles() {
+  const phase = useGame((s) => s.phase)
+  const sub = useGame((s) => s.subtitle)
+  if (phase !== 'ejecting' || !sub) return null
+  return <div className="subtitle">“{sub}”</div>
+}
+
+function Title() {
+  const phase = useGame((s) => s.phase)
+  if (phase !== 'title') return null
+  return (
+    <div className="overlay title">
+      <div className="logo"><span>&lt;</span>epam<span>&gt;</span></div>
+      <h1>Find the way out of the office</h1>
+      <p>Ten locked doors, ten questions. You have <b>2 lives</b>. Lose them both and… somebody will show you the exit.</p>
+      <button className="primary big" onClick={begin}>Enter the office</button>
+      <small>Turn your sound on 🔊</small>
+    </div>
+  )
+}
+
+function End() {
+  const phase = useGame((s) => s.phase)
+  const score = useGame((s) => s.score)
+  if (phase === 'gameover')
+    return (
+      <div className="overlay over fade">
+        <h1>You’re E PAM POMPED out of here</h1>
+        <p>You answered {score} {score === 1 ? 'question' : 'questions'} correctly before the exit.</p>
+        <button className="primary big" onClick={begin}>Try again</button>
+      </div>
+    )
+  if (phase === 'victory')
+    return (
+      <div className="overlay win fade">
+        <h1>Welcome to the EPAM team! 🎉</h1>
+        <p>All 10 doors unlocked. You made it through the office.</p>
+        <button className="primary big" onClick={begin}>Play again</button>
+      </div>
+    )
+  return null
+}
+
+export default function App() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = useGame.getState()
+      if (s.phase === 'question') {
+        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code)
+        const j = ['KeyA', 'KeyB', 'KeyC', 'KeyD'].indexOf(e.code)
+        if (i >= 0) s.answer(i)
+        else if (j >= 0) s.answer(j)
+        else if (e.code === 'KeyR') s.repeat()
+      } else if (s.phase === 'feedback' && (e.code === 'Enter' || e.code === 'Space') && (s.correct || s.lives > 0)) {
+        e.preventDefault()
+        s.next()
+        if (document.pointerLockElement == null) document.querySelector('canvas')?.requestPointerLock?.()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return (
+    <>
+      <Experience />
+      <Hud />
+      <Toast />
+      <Question />
+      <Subtitles />
+      <Title />
+      <End />
+    </>
+  )
+}
