@@ -45,6 +45,7 @@ function Hud() {
     <>
       <div className="hud">
         <Hearts />
+        <img className="hud-mascot" src="/mascot-logo.webp" alt="" />
         <div className="door-count">Door <b>{Math.min(doorIdx + 1, 10)}</b> / 10</div>
       </div>
       {phase === 'exploring' && (
@@ -105,7 +106,7 @@ function Title() {
   if (phase !== 'title') return null
   return (
     <div className="overlay title">
-      <div className="logo"><span>&lt;</span>epam<span>&gt;</span></div>
+      <img className="mascot-logo" src="/mascot-logo.webp" alt="EPAM Inside" />
       <h1>Find the way out of the office</h1>
       <p>Ten locked doors, ten questions. You have <b>2 lives</b>. Lose them both and… somebody will show you the exit.</p>
       <button className="primary big" onClick={begin}>Enter the office</button>
@@ -120,6 +121,7 @@ function End() {
   if (phase === 'gameover')
     return (
       <div className="overlay over fade">
+        <div className="sprite dizzy" role="img" aria-label="Dizzy mascot" />
         <h1>You’re E PAM POMPED out of here</h1>
         <p>You answered {score} {score === 1 ? 'question' : 'questions'} correctly before the exit.</p>
         <button className="primary big" onClick={begin}>Try again</button>
@@ -128,6 +130,7 @@ function End() {
   if (phase === 'victory')
     return (
       <div className="overlay win fade">
+        <div className="sprite trophy" role="img" aria-label="Celebrating mascot" />
         <h1>Welcome to the EPAM team! 🎉</h1>
         <p>All 10 doors unlocked. You made it through the office.</p>
         <button className="primary big" onClick={begin}>Play again</button>

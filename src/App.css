@@ -42,3 +42,9 @@
 .logo span { color: var(--cyan); }
 
 .toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); background: #b3203c; color: #fff; font-weight: 800; font-size: 22px; padding: 12px 24px; border-radius: 12px; z-index: 12; animation: pop .3s ease-out; box-shadow: 0 10px 40px rgba(179,32,60,.5); }
+
+.mascot-logo { width: min(320px, 60vw); height: auto; border-radius: 18px; box-shadow: 0 10px 50px rgba(57,194,215,.25); background: #fff; }
+.hud-mascot { position: absolute; left: 50%; transform: translateX(-50%); height: 64px; width: auto; border-radius: 12px; background: #fff; padding: 2px; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.sprite { width: 220px; height: 210px; background: #fff url(/mascot-sheet.webp) no-repeat; background-size: 200% 200%; border-radius: 20px; }
+.sprite.dizzy { background-position: 100% 0; }
+.sprite.trophy { background-position: 0 100%; }
