@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import * as THREE from 'three'
 import { damp3 } from 'maath/easing'
 import { sfx } from '../game/audio.ts'
-import { isSolid, planWindowExit, type WindowPlan, DOOR_ORDER, worldToCell } from '../game/layout.ts'
+import { isSolid, planWindowExit, type WindowPlan, DOOR_ORDER, worldToCell, doorCells, cellCenter } from '../game/layout.ts'
 import { player } from '../game/player.ts'
 import { useGame } from '../game/store.ts'
 import { assets } from './assets.ts'
@@ -41,6 +41,20 @@ function sample(run: Run, s: number): { x: number; z: number; dx: number; dz: nu
   return { x: p[0][0], z: p[0][1], dx: 0, dz: 1 }
 }
 
+/** The figure steps out of the centre of the nearest door and walks toward the player. */
+function doorSpawn(): [number, number] | null {
+  let best: [number, number] | null = null
+  let bd = Infinity
+  for (const [c, r] of Object.values(doorCells)) {
+    const [x, z] = cellCenter(c, r)
+    const d = Math.hypot(x - player.x, z - player.z)
+    if (d < bd) { bd = d; best = [x, z] }
+  }
+  if (!best || bd > 12 || bd < 1.5) return null
+  const dx = (best[0] - player.x) / bd, dz = (best[1] - player.z) / bd
+  return [best[0] + dx * 0.5, best[1] + dz * 0.5]
+}
+
 function pickSpawn(): [number, number] {
   for (const dist of [6, 5, 4, 3]) {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -74,7 +88,7 @@ export function Ejection() {
       const plan = planWindowExit(player.x, player.z)
       const cum = [0]
       for (let i = 1; i < plan.path.length; i++) cum.push(cum[i - 1] + Math.hypot(plan.path[i][0] - plan.path[i - 1][0], plan.path[i][1] - plan.path[i - 1][1]))
-      const spawn = pickSpawn()
+      const spawn = doorSpawn() ?? pickSpawn()
       const d = Math.hypot(spawn[0] - player.x, spawn[1] - player.z) || 1
       const grab: [number, number] = [player.x + ((spawn[0] - player.x) / d) * Math.min(1.2, d), player.z + ((spawn[1] - player.z) / d) * Math.min(1.2, d)]
       run.current = {
@@ -82,13 +96,14 @@ export function Ejection() {
         look: new THREE.Vector3(spawn[0], 1.7, spawn[1]), cam: new THREE.Vector3(player.x, 1.65, player.z),
         vel: new THREE.Vector3(), arrivedAt: -1, kickedAt: -1, screamed: false,
       }
-      g.visible = true
+      g.visible = false
     }
     const r = run.current
     r.t += dt
     const t = r.t
     let bx: number, bz: number, face = 0, walk = 0, armsUp = 0, kick = 0
 
+    g.visible = t >= 0.35 // let the door slide open first
     if (t < T_WALK) {
       const f = 1 - Math.pow(1 - t / T_WALK, 2)
       bx = r.spawn[0] + (r.grab[0] - r.spawn[0]) * f

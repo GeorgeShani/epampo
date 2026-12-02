@@ -87,3 +87,23 @@ export const ding = () => { tone(880, 0.35, 'sine', 0.2); tone(1320, 0.5, 'sine'
 export const buzz = () => tone(140, 0.45, 'sawtooth', 0.2, 0, 70)
 export const doorOpen = () => tone(220, 0.6, 'triangle', 0.15, 0, 440)
 export const flicker = () => { for (let i = 0; i < 5; i++) tone(90 + i * 20, 0.08, 'square', 0.08, i * 0.12) }
+
+/** Soft carpet footstep: low thump + filtered noise burst, slightly randomised. */
+export function footstep(run = false) {
+  if (!ctx) return
+  const t = ctx.currentTime
+  const len = Math.floor(ctx.sampleRate * 0.1)
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2)
+  const src = ctx.createBufferSource()
+  src.buffer = buf
+  const lp = ctx.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.value = 380 + Math.random() * 220
+  const g = ctx.createGain()
+  g.gain.value = run ? 0.55 : 0.4
+  src.connect(lp).connect(g).connect(master)
+  src.start(t)
+  tone(70 + Math.random() * 18, 0.12, 'sine', run ? 0.32 : 0.24, 0, 45)
+}

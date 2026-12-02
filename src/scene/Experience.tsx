@@ -3,6 +3,7 @@ import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
 import { Office } from './Office.tsx'
 import { Player } from './Player.tsx'
 import { Ejection } from './Ejection.tsx'
+import { Hands } from './Hands.tsx'
 
 export function Experience() {
   return (
@@ -15,6 +16,7 @@ export function Experience() {
       <Office />
       <Player />
       <Ejection />
+      <Hands />
       <EffectComposer multisampling={0}>
         <Bloom intensity={0.7} luminanceThreshold={1} mipmapBlur />
         <Vignette eskil={false} offset={0.25} darkness={0.55} />
